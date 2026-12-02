@@ -38,7 +38,8 @@
   .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
   @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 420px) { .stat .value { font-size: 20px; } .stat { padding: 12px 14px; } }
-  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px;
+    display: flex; flex-direction: column; justify-content: space-between; }
   .stat .label { color: var(--muted); font-size: 13px; }
   .stat .value { font-size: 26px; font-weight: 650; margin-top: 4px; }
   .stat-edit { cursor: pointer; }
@@ -397,7 +398,7 @@ function render() {
         <div class="sub">${czDate(p.due)} · ${p.repeat === 'monthly' ? 'každý měsíc' : 'jednorázově'} · ${esc(catOf(p))}</div>
       </div>
       <div class="num neg">−${money(p.amount)}</div>
-      <button class="small ok" data-pay="${p.id}">Zaplaceno</button>
+      <button class="small ok" data-pay="${p.id}">Zaplatit</button>
       <button class="x" title="Smazat" data-delpay="${p.id}">✕</button>
     </div>`;
   };
@@ -501,7 +502,7 @@ function renderGame() {
   $('#lvlName').innerHTML = `${icon} ${esc(name)} <small>level ${i}</small>`;
   $('#xpFill').style.width = Math.min(100, pct) + '%';
   $('#xpText').innerHTML = `Čisté jmění <span class="${nw < 0 ? 'neg' : 'pos'}">${nw < 0 ? '−' : ''}${money(Math.abs(nw))}</span> · `
-    + (next ? `do levelu ${i + 1} (${next[2]} ${next[1]}) chybí ${money(next[0] - nw)}` : 'jsi milionář! 👑');
+    + (next ? `do dalšího levelu ❓ chybí ${money(next[0] - nw)}` : 'jsi milionář! 👑');
   $('#badges').innerHTML = BADGES.map(([e, t, ok]) =>
     `<span class="bdg${ok(g) ? '' : ' locked'}" title="${ok(g) ? 'Získáno' : 'Zatím zamčeno'}">${e} ${t}</span>`).join('');
   return g.xp;
@@ -522,7 +523,7 @@ function celebrate(before, after) {
     $('#lvlDlgTitle').textContent = `Level ${la}: ${name}`;
     $('#lvlDlgText').textContent = la === LEVELS.length - 1
       ? 'Máš milion! Dokázal jsi to. 👑'
-      : `Skvělá práce! Další zastávka: ${LEVELS[la + 1][2]} ${LEVELS[la + 1][1]}.`;
+      : 'Skvělá práce! Co tě čeká dál, zjistíš, až se tam dostaneš. 😉';
     $('#lvlDlg').showModal();
     const colors = ['#2fd67b', '#f5b942', '#ffffff', '#8ff0b5', '#ff8a8a'];
     for (let k = 0; k < 80; k++) {
