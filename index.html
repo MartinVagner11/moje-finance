@@ -34,6 +34,7 @@
   .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
   .stat .label { color: var(--muted); font-size: 13px; }
   .stat .value { font-size: 26px; font-weight: 650; margin-top: 4px; }
+  .stat .hint { font-size: 13px; margin-top: 2px; }
   .stat-edit { cursor: pointer; }
   .stat-edit:hover { border-color: #444; }
   .stat .edit { float: right; font-size: 12px; opacity: 0; transition: opacity .15s; }
@@ -126,6 +127,11 @@
     <div class="stat stat-edit" id="savingsBtn" title="Kliknutím upravíš">
       <div class="label">Naspořeno <span class="edit">upravit</span></div>
       <div class="value num pos" id="sSave">0 Kč</div>
+    </div>
+    <div class="stat stat-edit" id="forPayBtn" title="Kliknutím upravíš">
+      <div class="label">Naspořeno na platby <span class="edit">upravit</span></div>
+      <div class="value num pos" id="sForPay">0 Kč</div>
+      <div class="hint" id="sForPayHint"></div>
     </div>
   </section>
 
@@ -274,6 +280,12 @@ function render() {
   $('#sDebt').textContent = money(debt);
   $('#sDue').textContent = money(due);
   $('#sSave').textContent = money(state.savings || 0);
+  // naspořeno na platby – stačí na to, co zbývá zaplatit tento měsíc?
+  const forPay = state.forPayments || 0;
+  const gap = due - forPay;
+  $('#sForPay').textContent = money(forPay);
+  $('#sForPayHint').className = 'hint num ' + (gap > 0 ? 'neg' : 'pos');
+  $('#sForPayHint').textContent = !due ? '' : gap > 0 ? `chybí ${money(gap)} na tento měsíc` : 'stačí na tento měsíc ✓';
 
   // platby – rozdělené po měsících; co je po splatnosti, patří do tohoto měsíce
   const groups = {};
@@ -472,6 +484,12 @@ $('#savingsBtn').onclick = async () => {
   const n = await ask({ title: 'Naspořeno', input: { label: 'Kolik máš naspořeno (Kč)', value: state.savings || 0, min: 0 }, ok: 'Uložit' });
   if (n === null || isNaN(n) || n < 0) return;
   state.savings = n;
+  save();
+};
+$('#forPayBtn').onclick = async () => {
+  const n = await ask({ title: 'Naspořeno na platby', input: { label: 'Kolik máš odloženo na platby (Kč)', value: state.forPayments || 0, min: 0 }, ok: 'Uložit' });
+  if (n === null || isNaN(n) || n < 0) return;
+  state.forPayments = n;
   save();
 };
 
