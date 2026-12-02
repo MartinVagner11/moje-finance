@@ -94,7 +94,9 @@
   input:focus, select:focus { outline: none; border-color: #555; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-  .tools { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .sync { font-size: 13px; }
+  .sync.on::before { content: '●'; color: var(--green); margin-right: 5px; }
 
 </style>
 </head>
@@ -106,6 +108,9 @@
       <div class="muted" id="today"></div>
     </div>
     <div class="tools">
+      <span class="sync muted" id="syncInfo"></span>
+      <button id="loginBtn" class="primary" hidden>Přihlásit přes Google</button>
+      <button id="logoutBtn" hidden>Odhlásit</button>
       <button id="exportBtn">Export zálohy</button>
       <button id="importBtn">Import</button>
       <input type="file" id="importFile" accept="application/json" hidden>
@@ -256,6 +261,7 @@ let canSave = true;
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { canSave = false; }
+  if (window.cloudSave) window.cloudSave(state); // synchronizace (Firebase), když je přihlášeno
   render();
 }
 
@@ -496,6 +502,87 @@ try { localStorage.setItem(KEY + '-test', '1'); localStorage.removeItem(KEY + '-
 catch { canSave = false; }
 $('#noSave').hidden = canSave;
 render();
+</script>
+
+<!-- Synchronizace přes Firebase: po přihlášení Googlem se data ukládají do cloudu
+     a jsou stejná na telefonu i počítači. Bez přihlášení web funguje jen lokálně. -->
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut }
+  from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { getFirestore, doc, getDoc, setDoc, onSnapshot }
+  from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+
+// Veřejná konfigurace webové aplikace (není tajná – data chrání pravidla v firestore.rules).
+const app = initializeApp({
+  apiKey: 'AIzaSyAEIPguagEyYgT_MmR_WA06qb5IV8Sq7aE',
+  authDomain: 'moje-finance-0325ea.firebaseapp.com',
+  projectId: 'moje-finance-0325ea',
+  storageBucket: 'moje-finance-0325ea.firebasestorage.app',
+  messagingSenderId: '556837332336',
+  appId: '1:556837332336:web:7e8477779c382e42871bb5',
+});
+const auth = getAuth(app);
+const db = getFirestore(app);
+const info = document.getElementById('syncInfo');
+const loginBtn = document.getElementById('loginBtn');
+const logoutBtn = document.getElementById('logoutBtn');
+let unsub = null;
+
+const apply = (s) => {
+  state = s;
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+  render();
+};
+
+loginBtn.onclick = async () => {
+  const provider = new GoogleAuthProvider();
+  try { await signInWithPopup(auth, provider); }
+  catch (e) {
+    if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') {
+      await signInWithRedirect(auth, provider);
+    } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
+      ask({ title: 'Přihlášení se nepovedlo', text: e.code || String(e) });
+    }
+  }
+};
+logoutBtn.onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async (user) => {
+  if (unsub) { unsub(); unsub = null; }
+  window.cloudSave = null;
+  loginBtn.hidden = !!user;
+  logoutBtn.hidden = !user;
+  if (!user) {
+    info.className = 'sync muted';
+    info.textContent = 'Nepřihlášeno – data jen v tomto zařízení';
+    return;
+  }
+  info.className = 'sync muted';
+  info.textContent = 'Načítám…';
+  const ref = doc(db, 'users', user.uid);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) apply(JSON.parse(snap.data().data));
+    else await setDoc(ref, { data: JSON.stringify(state), updated: Date.now() }); // první přihlášení: nahraj, co je v zařízení
+
+    window.cloudSave = (s) => setDoc(ref, { data: JSON.stringify(s), updated: Date.now() })
+      .catch(() => { info.className = 'sync neg'; info.textContent = 'Chyba ukládání do cloudu'; });
+
+    // změny z jiného zařízení (telefon ↔ počítač) se projeví hned
+    unsub = onSnapshot(ref, (d) => {
+      if (d.metadata.hasPendingWrites || !d.exists()) return;
+      const s = d.data().data;
+      if (s !== JSON.stringify(state)) apply(JSON.parse(s));
+    });
+    info.className = 'sync on';
+    info.textContent = user.email;
+  } catch (e) {
+    info.className = 'sync neg';
+    info.textContent = 'Cloud nedostupný – ukládám jen lokálně';
+    console.error(e);
+  }
+});
 </script>
 </body>
 </html>
