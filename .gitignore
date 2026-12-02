@@ -1,0 +1,4 @@
+# osobní finanční data – nikdy nenahrávat na GitHub
+moje-data.json
+finance-zaloha-*.json
+.DS_Store

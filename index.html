@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moje finance</title>
+<style>
+  :root {
+    --bg: #000;
+    --card: #0c0c0c;
+    --card2: #141414;
+    --line: #232323;
+    --text: #ececec;
+    --muted: #8a8a8a;
+    --red: #ff4d4f;
+    --green: #2fd67b;
+    --amber: #f5b942;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: -.02em; }
+  h2 { font-size: 17px; margin: 0; }
+  .muted { color: var(--muted); }
+  .neg { color: var(--red); }
+  .pos { color: var(--green); }
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .stat .label { color: var(--muted); font-size: 13px; }
+  .stat .value { font-size: 26px; font-weight: 650; margin-top: 4px; }
+  .stat-edit { cursor: pointer; }
+  .stat-edit:hover { border-color: #444; }
+  .stat .edit { float: right; font-size: 12px; opacity: 0; transition: opacity .15s; }
+  .stat-edit:hover .edit { opacity: 1; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; min-width: 0; }
+  .card.full { grid-column: 1 / -1; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
+
+  button {
+    font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line);
+    border-radius: 9px; padding: 7px 12px; cursor: pointer;
+  }
+  button:hover { border-color: #444; }
+  button.primary { background: var(--text); color: #000; border-color: var(--text); font-weight: 600; }
+  button.ok { color: var(--green); border-color: #1d4d33; }
+  button.small { padding: 3px 9px; font-size: 13px; }
+  button.primary.danger { background: var(--red); border-color: var(--red); color: #000; }
+  [hidden] { display: none !important; }
+  #askText { margin: 8px 0 0; }
+  .month-h { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted);
+    text-transform: none; padding: 14px 0 6px; border-bottom: 1px solid var(--line); }
+  .month-h:first-child { padding-top: 0; }
+  .month-h + .row { border-top: none; }
+  .row.paid { opacity: .55; }
+  .warn { border: 1px solid var(--red); color: var(--red); background: #1a0607; border-radius: 12px;
+    padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+  .row.paid .title { text-decoration: line-through; text-decoration-color: #555; }
+  button.x { background: none; border: none; color: var(--muted); padding: 2px 6px; }
+  button.x:hover { color: var(--red); }
+
+  .list { display: flex; flex-direction: column; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: none; }
+  .row .main { flex: 1; min-width: 0; }
+  .row .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .sub { font-size: 13px; color: var(--muted); }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); margin-left: 6px; }
+  .tag.late { color: var(--red); border-color: #5a1f20; }
+  .tag.soon { color: var(--amber); border-color: #57431a; }
+
+  .bar { height: 6px; background: #1d1d1d; border-radius: 99px; overflow: hidden; margin-top: 6px; }
+  .bar > i { display: block; height: 100%; background: var(--green); }
+
+  dialog {
+    background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px; width: min(420px, calc(100vw - 32px));
+  }
+  dialog::backdrop { background: rgba(0,0,0,.75); }
+  form label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input, select {
+    width: 100%; font: inherit; color: var(--text); background: #000; border: 1px solid var(--line);
+    border-radius: 9px; padding: 9px 11px; color-scheme: dark;
+  }
+  input:focus, select:focus { outline: none; border-color: #555; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; }
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Moje finance</h1>
+      <div class="muted" id="today"></div>
+    </div>
+    <div class="tools">
+      <button id="exportBtn">Export zálohy</button>
+      <button id="importBtn">Import</button>
+      <input type="file" id="importFile" accept="application/json" hidden>
+    </div>
+  </header>
+
+  <div class="warn" id="noSave" hidden>
+    ⚠️ Tady se data neukládají – po zavření nebo obnovení stránky zmizí.
+    Otevři soubor <b>index.html</b> dvojklikem v Safari nebo Chrome.
+  </div>
+
+  <section class="stats">
+    <div class="stat"><div class="label">Celkem dlužím</div><div class="value num neg" id="sDebt">0 Kč</div></div>
+    <div class="stat"><div class="label">Zbývá zaplatit tento měsíc</div><div class="value num neg" id="sDue">0 Kč</div></div>
+    <div class="stat stat-edit" id="savingsBtn" title="Kliknutím upravíš">
+      <div class="label">Naspořeno <span class="edit">upravit</span></div>
+      <div class="value num pos" id="sSave">0 Kč</div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <div class="card-head">
+        <h2>Co musím zaplatit</h2>
+        <button class="primary" data-open="payDlg">+ Platba</button>
+      </div>
+      <div class="list" id="payList"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Dluhy</h2>
+        <button class="primary" data-open="debtDlg">+ Dluh</button>
+      </div>
+      <div class="list" id="debtList"></div>
+    </section>
+
+  </div>
+</div>
+
+<!-- Platba -->
+<dialog id="payDlg">
+  <form method="dialog" id="payForm">
+    <h2>Nová platba</h2>
+    <label>Za co</label>
+    <input name="name" required placeholder="Nájem, telefon, splátka…">
+    <div class="two">
+      <div><label>Částka (Kč)</label><input name="amount" type="number" step="0.01" min="0" required></div>
+      <div><label>Splatnost</label><input name="due" type="date" required></div>
+    </div>
+    <label>Kategorie</label>
+    <input name="cat" list="cats" placeholder="Bydlení, Jídlo…">
+    <label>Opakování</label>
+    <select name="repeat">
+      <option value="monthly">Každý měsíc</option>
+      <option value="none">Jednorázově</option>
+    </select>
+    <div class="actions">
+      <button type="button" data-close>Zrušit</button>
+      <button class="primary" value="ok">Uložit</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Dluh -->
+<dialog id="debtDlg">
+  <form method="dialog" id="debtForm">
+    <h2>Nový dluh</h2>
+    <label>Komu / za co</label>
+    <input name="name" required placeholder="Banka, půjčka od…">
+    <div class="two">
+      <div><label>Původní výše (Kč)</label><input name="total" type="number" step="0.01" min="0" required></div>
+      <div><label>Už zaplaceno (Kč)</label><input name="paid" type="number" step="0.01" min="0" placeholder="0"></div>
+    </div>
+    <div class="two">
+      <div><label>Měsíční splátka (Kč)</label><input name="installment" type="number" step="0.01" min="0" placeholder="nepovinné"></div>
+      <div><label>Příští splátka</label><input name="due" type="date"></div>
+    </div>
+    <div class="actions">
+      <button type="button" data-close>Zrušit</button>
+      <button class="primary" value="ok">Uložit</button>
+    </div>
+  </form>
+</dialog>
+<!-- Univerzální okno: potvrzení / zadání částky -->
+<dialog id="askDlg">
+  <form method="dialog" id="askForm">
+    <h2 id="askTitle"></h2>
+    <p id="askText" class="muted"></p>
+    <div id="askInputWrap">
+      <label id="askLabel"></label>
+      <input id="askInput" type="number" step="0.01" min="0.01" inputmode="decimal">
+    </div>
+    <div class="actions">
+      <button type="button" data-close>Zrušit</button>
+      <button class="primary" id="askOk" value="ok">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<datalist id="cats"></datalist>
+
+<script>
+// Výchozí data pro nový prohlížeč. Web je veřejný, proto tu nejsou žádné
+// osobní údaje – ty se zadávají na webu nebo importují ze zálohy.
+const SEED = { version: 2, debts: [], payments: [] };
+
+const BASE_CATS = ['Bydlení', 'Energie', 'Jídlo', 'Doprava', 'Splátky', 'Telefon a internet', 'Zdraví', 'Oblečení', 'Zábava', 'Předplatné', 'Výplata', 'Ostatní'];
+const catOf = (x) => (x.cat && x.cat.trim()) || 'Ostatní';
+const KEY = 'moje-finance-v1';
+const $ = (s) => document.querySelector(s);
+const fmt = new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: 2 });
+const money = (n) => fmt.format(n);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayIso = () => iso(new Date());
+const monthKey = (s) => s.slice(0, 7);
+const czDate = (s) => { const [y, m, d] = s.split('-'); return `${+d}. ${+m}. ${y}`; };
+function addMonth(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  const last = new Date(y, m + 1, 0).getDate(); // poslední den příštího měsíce
+  return iso(new Date(y, m, Math.min(d, last)));
+}
+function daysUntil(s) {
+  const a = new Date(todayIso()), b = new Date(s);
+  return Math.round((b - a) / 86400000);
+}
+
+let state = load();
+
+function load() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (!d || !d.payments) d = { payments: [], debts: [], txs: [] };
+  if ((d.seedVersion || 0) < SEED.version) {
+    for (const k of ['debts', 'payments']) {
+      for (const item of SEED[k]) if (!d[k].some((x) => x.id === item.id)) d[k].push({ ...item });
+    }
+    if (SEED.savings !== undefined) d.savings = SEED.savings;
+    d.seedVersion = SEED.version;
+    try { localStorage.setItem(KEY, JSON.stringify(d)); } catch {}
+  }
+  return d;
+}
+let canSave = true;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch { canSave = false; }
+  render();
+}
+
+// ---------- render ----------
+function render() {
+  $('#today').textContent = new Date().toLocaleDateString('cs-CZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const thisMonth = monthKey(todayIso());
+
+  // statistiky
+  const debt = state.debts.reduce((s, d) => s + d.remaining, 0);
+  const due = state.payments.filter((p) => monthKey(p.due) <= thisMonth).reduce((s, p) => s + p.amount, 0);
+  $('#sDebt').textContent = money(debt);
+  $('#sDue').textContent = money(due);
+  $('#sSave').textContent = money(state.savings || 0);
+
+  // platby – rozdělené po měsících; co je po splatnosti, patří do tohoto měsíce
+  const groups = {};
+  const group = (k) => (groups[k] ||= { unpaid: [], paid: [] });
+  [...state.payments].sort((a, b) => a.due.localeCompare(b.due))
+    .forEach((p) => group(monthKey(p.due) < thisMonth ? thisMonth : monthKey(p.due)).unpaid.push(p));
+  state.txs.filter((t) => t.pay && monthKey(t.date) === thisMonth)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .forEach((t) => group(thisMonth).paid.push(t));
+
+  const monthName = (k) => {
+    const [y, m] = k.split('-');
+    const s = new Date(+y, +m - 1, 1).toLocaleDateString('cs-CZ', { month: 'long', year: 'numeric' });
+    return s[0].toUpperCase() + s.slice(1) + (k === thisMonth ? ' · tento měsíc' : '');
+  };
+  const payRow = (p) => {
+    const n = daysUntil(p.due);
+    const tag = n < 0 ? `<span class="tag late">po splatnosti ${-n} d</span>`
+      : n === 0 ? `<span class="tag late">dnes</span>`
+      : n <= 7 ? `<span class="tag soon">za ${n} d</span>` : '';
+    return `<div class="row">
+      <div class="main">
+        <div class="title">${esc(p.name)}${tag}</div>
+        <div class="sub">${czDate(p.due)} · ${p.repeat === 'monthly' ? 'každý měsíc' : 'jednorázově'} · ${esc(catOf(p))}</div>
+      </div>
+      <div class="num neg">−${money(p.amount)}</div>
+      <button class="small ok" data-pay="${p.id}">Zaplaceno</button>
+      <button class="x" title="Smazat" data-delpay="${p.id}">✕</button>
+    </div>`;
+  };
+  const paidRow = (t) => `<div class="row paid">
+      <div class="main">
+        <div class="title"><span class="pos">✓</span> ${esc(t.desc)}</div>
+        <div class="sub">zaplaceno ${czDate(t.date)}</div>
+      </div>
+      <div class="num">−${money(-t.amount)}</div>
+      <button class="small" data-undo="${t.id}" title="Vrátit jako nezaplacené">Vrátit</button>
+    </div>`;
+
+  const keys = Object.keys(groups).sort();
+  $('#payList').innerHTML = keys.length ? keys.map((k) => {
+    const g = groups[k];
+    const left = g.unpaid.reduce((s, p) => s + p.amount, 0);
+    return `<div class="month-h"><span>${monthName(k)}</span><span class="num ${left ? 'neg' : 'pos'}">${left ? '−' + money(left) : 'vše zaplaceno'}</span></div>
+      ${g.unpaid.map(payRow).join('')}${g.paid.map(paidRow).join('')}`;
+  }).join('') : '<div class="empty">Nic k zaplacení.</div>';
+
+  // dluhy
+  $('#debtList').innerHTML = state.debts.length ? state.debts.map((d) => {
+    const paid = d.total ? Math.min(100, Math.max(0, (1 - d.remaining / d.total) * 100)) : 0;
+    const linked = state.payments.find((p) => p.debtId === d.id);
+    return `<div class="row">
+      <div class="main">
+        <div class="title">${esc(d.name)}</div>
+        <div class="sub">splaceno ${paid.toFixed(0)} % z ${money(d.total)}${linked ? ` · splátka ${money(linked.amount)} (${czDate(linked.due)})` : ''}</div>
+        <div class="bar"><i style="width:${paid}%"></i></div>
+      </div>
+      <div class="num neg">−${money(d.remaining)}</div>
+      <button class="small ok" data-repay="${d.id}">Zaplatit</button>
+      <button class="x" title="Smazat" data-deldebt="${d.id}">✕</button>
+    </div>`;
+  }).join('') : '<div class="empty">Žádné dluhy. 🎉</div>';
+
+  // nabídka kategorií (základní + vlastní)
+  const allCats = [...new Set([...BASE_CATS, ...state.txs.map(catOf), ...state.payments.map(catOf)])];
+  $('#cats').innerHTML = allCats.map((c) => `<option value="${esc(c)}">`).join('');
+}
+
+// ---------- akce ----------
+function markPaid(id) {
+  const p = state.payments.find((x) => x.id === id);
+  if (!p) return;
+  // uložíme kopii platby, aby šlo zaplacení vrátit
+  state.txs.push({ id: uid(), date: todayIso(), desc: p.name, amount: -p.amount, cat: catOf(p), payId: p.id, pay: { ...p } });
+  if (p.debtId) {
+    const d = state.debts.find((x) => x.id === p.debtId);
+    if (d) d.remaining = Math.max(0, +(d.remaining - p.amount).toFixed(2));
+    if (d && d.remaining === 0) {
+      state.payments = state.payments.filter((x) => x.debtId !== d.id);
+      return save();
+    }
+  }
+  if (p.repeat === 'monthly') p.due = addMonth(p.due);
+  else state.payments = state.payments.filter((x) => x.id !== id);
+  save();
+}
+
+// Vlastní okno místo prompt()/confirm() (ty v některých prohlížečích nefungují).
+// Vrací: číslo (s inputem), true (potvrzení) nebo null (zrušeno).
+function ask({ title, text = '', input = null, ok = 'OK', danger = false }) {
+  return new Promise((resolve) => {
+    const dlg = $('#askDlg'), inp = $('#askInput'), okBtn = $('#askOk');
+    $('#askTitle').textContent = title;
+    $('#askText').textContent = text;
+    $('#askText').hidden = !text;
+    $('#askInputWrap').hidden = !input;
+    // skryté pole musí být vypnuté, jinak jeho kontrola zablokuje potvrzení
+    inp.disabled = !input;
+    inp.required = !!input;
+    if (input) {
+      $('#askLabel').textContent = input.label;
+      inp.value = input.value ?? '';
+      inp.min = input.min ?? 0.01;
+      inp.max = input.max ?? '';
+    }
+    okBtn.textContent = ok;
+    okBtn.classList.toggle('danger', danger);
+    dlg.returnValue = '';
+    dlg.onclose = () => resolve(dlg.returnValue !== 'ok' ? null : input ? parseFloat(inp.value) : true);
+    dlg.showModal();
+    if (input) inp.focus();
+  });
+}
+
+function undoPaid(txId) {
+  const t = state.txs.find((x) => x.id === txId);
+  if (!t || !t.pay) return;
+  const p = t.pay;
+  if (p.debtId) {
+    const d = state.debts.find((x) => x.id === p.debtId);
+    if (d) d.remaining = Math.min(d.total, +(d.remaining + p.amount).toFixed(2));
+  }
+  state.payments = state.payments.filter((x) => x.id !== p.id);
+  state.payments.push({ ...p });
+  state.txs = state.txs.filter((x) => x.id !== txId);
+  save();
+}
+
+async function repayDebt(id) {
+  const d = state.debts.find((x) => x.id === id);
+  if (!d) return;
+  const amt = await ask({
+    title: `Zaplatit: ${d.name}`,
+    text: `Zbývá splatit ${money(d.remaining)}. Zadej, kolik jsi zaplatil – odečte se z dluhu.`,
+    input: { label: 'Zaplaceno (Kč)', max: d.remaining },
+    ok: 'Odečíst z dluhu',
+  });
+  if (!amt || amt <= 0) return;
+  d.remaining = Math.max(0, +(d.remaining - amt).toFixed(2));
+  state.txs.push({ id: uid(), date: todayIso(), desc: `Splátka: ${d.name}`, amount: -amt, cat: 'Splátky' });
+  if (d.remaining === 0) state.payments = state.payments.filter((x) => x.debtId !== d.id);
+  save();
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const ds = b.dataset;
+  if (ds.open) {
+    const dlg = document.getElementById(ds.open);
+    dlg.querySelector('form').reset();
+    dlg.querySelectorAll('input[type=date]').forEach((i) => { if (i.name !== 'due' || ds.open !== 'debtDlg') i.value = todayIso(); });
+    dlg.showModal();
+  }
+  if ('close' in ds) b.closest('dialog').close();
+  if (ds.pay) markPaid(ds.pay);
+  if (ds.undo) undoPaid(ds.undo);
+  if (ds.repay) repayDebt(ds.repay);
+  if (ds.delpay) {
+    const p = state.payments.find((x) => x.id === ds.delpay);
+    if (await ask({ title: 'Smazat platbu?', text: p ? p.name : '', ok: 'Smazat', danger: true })) {
+      state.payments = state.payments.filter((x) => x.id !== ds.delpay);
+      save();
+    }
+  }
+  if (ds.deldebt) {
+    const d = state.debts.find((x) => x.id === ds.deldebt);
+    if (await ask({ title: 'Smazat dluh?', text: `${d ? d.name : ''} – smaže se i jeho pravidelná splátka.`, ok: 'Smazat', danger: true })) {
+      state.debts = state.debts.filter((x) => x.id !== ds.deldebt);
+      state.payments = state.payments.filter((x) => x.debtId !== ds.deldebt);
+      save();
+    }
+  }
+});
+
+function onSubmit(formId, fn) {
+  $(formId).addEventListener('submit', (e) => {
+    const f = Object.fromEntries(new FormData(e.target));
+    fn(f);
+    save();
+  });
+}
+onSubmit('#payForm', (f) => {
+  state.payments.push({ id: uid(), name: f.name.trim(), amount: +f.amount, due: f.due, repeat: f.repeat, cat: f.cat.trim() || 'Ostatní' });
+});
+onSubmit('#debtForm', (f) => {
+  const id = uid();
+  const total = +f.total;
+  state.debts.push({ id, name: f.name.trim(), total, remaining: Math.max(0, total - (+f.paid || 0)) });
+  if (+f.installment > 0) {
+    state.payments.push({ id: uid(), name: `Splátka: ${f.name.trim()}`, amount: +f.installment, due: f.due || todayIso(), repeat: 'monthly', debtId: id, cat: 'Splátky' });
+  }
+});
+
+$('#savingsBtn').onclick = async () => {
+  const n = await ask({ title: 'Naspořeno', input: { label: 'Kolik máš naspořeno (Kč)', value: state.savings || 0, min: 0 }, ok: 'Uložit' });
+  if (n === null || isNaN(n) || n < 0) return;
+  state.savings = n;
+  save();
+};
+
+// export / import
+$('#exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `finance-zaloha-${todayIso()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (!d.payments || !d.debts || !d.txs) throw new Error();
+    if (await ask({ title: 'Nahradit data?', text: 'Současná data se nahradí daty ze zálohy.', ok: 'Nahradit', danger: true })) { state = d; save(); }
+  } catch { ask({ title: 'Soubor není platná záloha.' }); }
+  e.target.value = '';
+};
+
+try { localStorage.setItem(KEY + '-test', '1'); localStorage.removeItem(KEY + '-test'); }
+catch { canSave = false; }
+$('#noSave').hidden = canSave;
+render();
+</script>
+</body>
+</html>
