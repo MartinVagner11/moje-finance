@@ -30,7 +30,9 @@
   .pos { color: var(--green); }
   .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 420px) { .stat .value { font-size: 20px; } .stat { padding: 12px 14px; } }
   .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
   .stat .label { color: var(--muted); font-size: 13px; }
   .stat .value { font-size: 26px; font-weight: 650; margin-top: 4px; }
