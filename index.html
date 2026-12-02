@@ -502,7 +502,7 @@ function renderGame() {
   $('#lvlName').innerHTML = `${icon} ${esc(name)} <small>level ${i}</small>`;
   $('#xpFill').style.width = Math.min(100, pct) + '%';
   $('#xpText').innerHTML = `Čisté jmění <span class="${nw < 0 ? 'neg' : 'pos'}">${nw < 0 ? '−' : ''}${money(Math.abs(nw))}</span> · `
-    + (next ? `do dalšího levelu ❓ chybí ${money(next[0] - nw)}` : 'jsi milionář! 👑');
+    + (next ? `do dalšího levelu chybí ${money(next[0] - nw)}` : 'jsi milionář! 👑');
   $('#badges').innerHTML = BADGES.map(([e, t, ok]) =>
     `<span class="bdg${ok(g) ? '' : ' locked'}" title="${ok(g) ? 'Získáno' : 'Zatím zamčeno'}">${e} ${t}</span>`).join('');
   return g.xp;
