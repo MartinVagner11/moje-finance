@@ -140,9 +140,6 @@
     </div>
     <div class="tools">
       <span class="sync muted" id="syncInfo"></span>
-      <button id="exportBtn">Export zálohy</button>
-      <button id="importBtn">Import</button>
-      <input type="file" id="importFile" accept="application/json" hidden>
     </div>
   </header>
 
@@ -640,26 +637,6 @@ $('#forPayBtn').onclick = async () => {
   save();
 };
 
-// export / import
-$('#exportBtn').onclick = () => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `finance-zaloha-${todayIso()}.json`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-};
-$('#importBtn').onclick = () => $('#importFile').click();
-$('#importFile').onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try {
-    const d = JSON.parse(await file.text());
-    if (!d.payments || !d.debts || !d.txs) throw new Error();
-    if (await ask({ title: 'Nahradit data?', text: 'Současná data se nahradí daty ze zálohy.', ok: 'Nahradit', danger: true })) { state = d; save(); }
-  } catch { ask({ title: 'Soubor není platná záloha.' }); }
-  e.target.value = '';
-};
 
 try { localStorage.setItem(KEY + '-test', '1'); localStorage.removeItem(KEY + '-test'); }
 catch { canSave = false; }
