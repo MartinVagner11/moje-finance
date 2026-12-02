@@ -64,7 +64,7 @@
   .month-h + .row { border-top: none; }
   .row.paid { opacity: .55; }
   /* levely a odznaky */
-  .level-card { margin-bottom: 16px; }
+  .level-card { margin-top: 16px; }
   .level-top { display: flex; align-items: center; gap: 16px; }
   .level-badge { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
     font-size: 24px; font-weight: 750; color: #000; background: linear-gradient(135deg, #ffe08a, var(--amber));
@@ -164,18 +164,6 @@
     </div>
   </section>
 
-  <section class="card level-card">
-    <div class="level-top">
-      <div class="level-badge" id="lvlNum">1</div>
-      <div class="level-main">
-        <div class="level-name" id="lvlName">Začátečník</div>
-        <div class="xpbar"><i id="xpFill"></i></div>
-        <div class="sub muted num" id="xpText"></div>
-      </div>
-    </div>
-    <div class="badges" id="badges"></div>
-  </section>
-
   <div class="grid">
     <section class="card">
       <div class="card-head">
@@ -194,6 +182,18 @@
     </section>
 
   </div>
+
+  <section class="card level-card">
+    <div class="level-top">
+      <div class="level-badge" id="lvlNum">1</div>
+      <div class="level-main">
+        <div class="level-name" id="lvlName">Začátečník</div>
+        <div class="xpbar"><i id="xpFill"></i></div>
+        <div class="sub muted num" id="xpText"></div>
+      </div>
+    </div>
+    <div class="badges" id="badges"></div>
+  </section>
 </div>
 
 <!-- Platba -->
@@ -402,16 +402,21 @@ function render() {
   $('#cats').innerHTML = allCats.map((c) => `<option value="${esc(c)}">`).join('');
 }
 
-// ---------- hra: XP, levely, odznaky ----------
-// XP se počítá z dat, takže je stejné na telefonu i počítači:
-//   splacený dluh: 1 XP za každých 10 Kč, celý splacený dluh +500 XP
-//   naspořeno (obojí): 1 XP za každých 20 Kč
-//   zaplacená platba: +50 XP, včas (do splatnosti) dalších +25 XP
+// ---------- hra: levely podle čistého jmění ----------
+// Čisté jmění = naspořeno + naspořeno na platby − zbývající dluhy.
+// Level 0 = v mínusu, poslední level = milion korun.
 const LEVELS = [
-  [0, 'Začátečník', '🌱'], [500, 'Šetřílek', '🐷'], [1500, 'Hlídač peněz', '🛡️'],
-  [3000, 'Pokladník', '💰'], [5000, 'Spořivec', '🏦'], [8000, 'Finanční ninja', '🥷'],
-  [12000, 'Mistr rozpočtu', '🧠'], [17000, 'Dluhobijec', '⚔️'], [23000, 'Investor', '📈'],
-  [30000, 'Finanční legenda', '👑'],
+  [-Infinity, 'Bezdomovec', '🏚️'],
+  [0, 'Na nule', '🎒'],
+  [10000, 'Brigádník', '🧹'],
+  [25000, 'Zaměstnanec', '💼'],
+  [50000, 'Šetřílek', '🐷'],
+  [100000, 'Střední třída', '🏠'],
+  [200000, 'Podnikatel', '🚀'],
+  [350000, 'Investor', '📈'],
+  [500000, 'Boháč', '💎'],
+  [750000, 'Skoro milionář', '🤑'],
+  [1000000, 'Milionář', '👑'],
 ];
 function gameStats(s) {
   const paidTx = s.txs.filter((t) => t.pay);
@@ -419,12 +424,14 @@ function gameStats(s) {
   const repaid = s.debts.reduce((a, d) => a + Math.max(0, d.total - d.remaining), 0);
   const cleared = s.debts.filter((d) => d.total > 0 && d.remaining === 0).length;
   const saved = (s.savings || 0) + (s.forPayments || 0);
-  const xp = Math.floor(repaid / 10) + cleared * 500 + Math.floor(saved / 20) + paidTx.length * 50 + onTime * 25;
-  return { xp, paid: paidTx.length, onTime, repaid, cleared, saved, debtsLeft: s.debts.filter((d) => d.remaining > 0).length };
+  const debt = s.debts.reduce((a, d) => a + d.remaining, 0);
+  const debtTotal = s.debts.reduce((a, d) => a + d.total, 0);
+  return { xp: saved - debt, debt, debtTotal, paid: paidTx.length, onTime, repaid, cleared, saved,
+    debtsLeft: s.debts.filter((d) => d.remaining > 0).length };
 }
-function levelOf(xp) {
+function levelOf(nw) {
   let i = 0;
-  while (i + 1 < LEVELS.length && xp >= LEVELS[i + 1][0]) i++;
+  while (i + 1 < LEVELS.length && nw >= LEVELS[i + 1][0]) i++;
   return i;
 }
 const BADGES = [
@@ -436,20 +443,25 @@ const BADGES = [
   ['🐖', 'Naspořeno 10 000 Kč', (g) => g.saved >= 10000],
   ['💎', 'Naspořeno 50 000 Kč', (g) => g.saved >= 50000],
   ['🕊️', 'Bez dluhů', (g) => g.cleared >= 1 && g.debtsLeft === 0],
+  ['🌅', 'Konec mínusu', (g) => g.xp >= 0 && g.debtTotal > 0],
 ];
 
 let lastXp = null;
 function renderGame() {
   const g = gameStats(state);
-  const i = levelOf(g.xp);
+  const nw = g.xp;
+  const i = levelOf(nw);
   const [from, name, icon] = LEVELS[i];
   const next = LEVELS[i + 1];
-  $('#lvlNum').textContent = i + 1;
-  $('#lvlName').innerHTML = `${icon} ${esc(name)} <small>level ${i + 1}</small>`;
-  $('#xpFill').style.width = next ? `${((g.xp - from) / (next[0] - from)) * 100}%` : '100%';
-  $('#xpText').textContent = next
-    ? `${g.xp.toLocaleString('cs-CZ')} XP · do levelu ${i + 2} (${next[1]}) chybí ${(next[0] - g.xp).toLocaleString('cs-CZ')} XP`
-    : `${g.xp.toLocaleString('cs-CZ')} XP · maximální level!`;
+  // v mínusu se pruh plní podle toho, kolik dluhů už je splaceno
+  const pct = !next ? 100
+    : i === 0 ? (g.debtTotal ? Math.max(0, 1 + nw / g.debtTotal) * 100 : 0)
+    : ((nw - from) / (next[0] - from)) * 100;
+  $('#lvlNum').textContent = i;
+  $('#lvlName').innerHTML = `${icon} ${esc(name)} <small>level ${i}</small>`;
+  $('#xpFill').style.width = Math.min(100, pct) + '%';
+  $('#xpText').innerHTML = `Čisté jmění <span class="${nw < 0 ? 'neg' : 'pos'}">${nw < 0 ? '−' : ''}${money(Math.abs(nw))}</span> · `
+    + (next ? `do levelu ${i + 1} (${next[2]} ${next[1]}) chybí ${money(next[0] - nw)}` : 'jsi milionář! 👑');
   $('#badges').innerHTML = BADGES.map(([e, t, ok]) =>
     `<span class="bdg${ok(g) ? '' : ' locked'}" title="${ok(g) ? 'Získáno' : 'Zatím zamčeno'}">${e} ${t}</span>`).join('');
   return g.xp;
@@ -459,7 +471,7 @@ function celebrate(before, after) {
   if (after > before) {
     const t = document.createElement('div');
     t.className = 'xp-toast';
-    t.textContent = `+${(after - before).toLocaleString('cs-CZ')} XP`;
+    t.textContent = `+${money(after - before)} k dalšímu levelu`;
     document.body.appendChild(t);
     setTimeout(() => t.remove(), 2300);
   }
@@ -467,8 +479,10 @@ function celebrate(before, after) {
   if (la > lb) {
     const [, name, icon] = LEVELS[la];
     $('#lvlDlgIcon').textContent = icon;
-    $('#lvlDlgTitle').textContent = `Level ${la + 1}: ${name}`;
-    $('#lvlDlgText').textContent = 'Skvělá práce! Tak dál – každá zaplacená platba a každá koruna navíc se počítá.';
+    $('#lvlDlgTitle').textContent = `Level ${la}: ${name}`;
+    $('#lvlDlgText').textContent = la === LEVELS.length - 1
+      ? 'Máš milion! Dokázal jsi to. 👑'
+      : `Skvělá práce! Další zastávka: ${LEVELS[la + 1][2]} ${LEVELS[la + 1][1]}.`;
     $('#lvlDlg').showModal();
     const colors = ['#2fd67b', '#f5b942', '#ffffff', '#8ff0b5', '#ff8a8a'];
     for (let k = 0; k < 80; k++) {
