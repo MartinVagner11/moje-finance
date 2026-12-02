@@ -96,6 +96,8 @@
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
   .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .sync { font-size: 13px; }
+  .qr { background: #fff; padding: 12px; border-radius: 12px; width: fit-content; margin: 14px auto; }
+  .qr img, .qr canvas { display: block; }
   .sync.on::before { content: '●'; color: var(--green); margin-right: 5px; }
 
 </style>
@@ -109,8 +111,7 @@
     </div>
     <div class="tools">
       <span class="sync muted" id="syncInfo"></span>
-      <button id="loginBtn" class="primary" hidden>Přihlásit přes Google</button>
-      <button id="logoutBtn" hidden>Odhlásit</button>
+      <button id="linkBtn">📱 Propojit telefon</button>
       <button id="exportBtn">Export zálohy</button>
       <button id="importBtn">Import</button>
       <input type="file" id="importFile" accept="application/json" hidden>
@@ -209,6 +210,19 @@
       <button class="primary" id="askOk" value="ok">OK</button>
     </div>
   </form>
+</dialog>
+
+<!-- Propojení dalšího zařízení -->
+<dialog id="linkDlg">
+  <h2>Propojit telefon</h2>
+  <p class="muted">Naskenuj QR kód fotoaparátem v telefonu. Otevře se tvůj web se stejnými daty – co změníš na jednom zařízení, uvidíš i na druhém.</p>
+  <div id="qr" class="qr"></div>
+  <label>Nebo si pošli tenhle odkaz (nikomu ho nedávej – kdo ho má, vidí tvoje data):</label>
+  <input id="linkUrl" readonly>
+  <div class="actions">
+    <button type="button" id="copyLink">Kopírovat odkaz</button>
+    <button type="button" class="primary" data-close>Hotovo</button>
+  </div>
 </dialog>
 
 <datalist id="cats"></datalist>
@@ -504,16 +518,15 @@ $('#noSave').hidden = canSave;
 render();
 </script>
 
-<!-- Synchronizace přes Firebase: po přihlášení Googlem se data ukládají do cloudu
-     a jsou stejná na telefonu i počítači. Bez přihlášení web funguje jen lokálně. -->
+<!-- Synchronizace přes Firebase bez přihlášení: data jsou v cloudu pod tajným
+     klíčem, který je jen v odkazu (za #). Klíč není v kódu na GitHubu. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut }
-  from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { getFirestore, doc, getDoc, setDoc, onSnapshot }
   from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
-// Veřejná konfigurace webové aplikace (není tajná – data chrání pravidla v firestore.rules).
+// Veřejná konfigurace (není tajná – data chrání tajný klíč a pravidla ve firestore.rules).
 const app = initializeApp({
   apiKey: 'AIzaSyAEIPguagEyYgT_MmR_WA06qb5IV8Sq7aE',
   authDomain: 'moje-finance-0325ea.firebaseapp.com',
@@ -522,67 +535,73 @@ const app = initializeApp({
   messagingSenderId: '556837332336',
   appId: '1:556837332336:web:7e8477779c382e42871bb5',
 });
-const auth = getAuth(app);
 const db = getFirestore(app);
 const info = document.getElementById('syncInfo');
-const loginBtn = document.getElementById('loginBtn');
-const logoutBtn = document.getElementById('logoutBtn');
-let unsub = null;
+const KEY_STORE = 'moje-finance-klic';
 
+// tajný klíč: z odkazu (#k=…), jinak z tohoto zařízení, jinak nový
+function getKey() {
+  const fromUrl = new URLSearchParams(location.hash.slice(1)).get('k');
+  let k = fromUrl;
+  if (!k) { try { k = localStorage.getItem(KEY_STORE); } catch {} }
+  if (!k || k.length < 32) {
+    const b = crypto.getRandomValues(new Uint8Array(24));
+    k = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  }
+  try { localStorage.setItem(KEY_STORE, k); } catch {}
+  if (fromUrl !== k) { try { history.replaceState(null, '', '#k=' + k); } catch {} }
+  return { k, fromUrl: !!fromUrl };
+}
+const { k: key, fromUrl } = getKey();
+const link = location.origin + location.pathname + '#k=' + key;
+const ref = doc(db, 'sync', key);
+
+const status = (cls, text) => { info.className = 'sync ' + cls; info.textContent = text; };
 const apply = (s) => {
   state = s;
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
   render();
 };
 
-loginBtn.onclick = async () => {
-  const provider = new GoogleAuthProvider();
-  try { await signInWithPopup(auth, provider); }
-  catch (e) {
-    if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') {
-      await signInWithRedirect(auth, provider);
-    } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
-      ask({ title: 'Přihlášení se nepovedlo', text: e.code || String(e) });
-    }
+// propojení telefonu
+let qrDone = false;
+document.getElementById('linkBtn').onclick = () => {
+  document.getElementById('linkUrl').value = link;
+  if (!qrDone && window.QRCode) {
+    new QRCode(document.getElementById('qr'), { text: link, width: 220, height: 220 });
+    qrDone = true;
   }
+  document.getElementById('linkDlg').showModal();
 };
-logoutBtn.onclick = () => signOut(auth);
+document.getElementById('copyLink').onclick = async (e) => {
+  try { await navigator.clipboard.writeText(link); e.target.textContent = 'Zkopírováno ✓'; }
+  catch { document.getElementById('linkUrl').select(); }
+};
 
-onAuthStateChanged(auth, async (user) => {
-  if (unsub) { unsub(); unsub = null; }
-  window.cloudSave = null;
-  loginBtn.hidden = !!user;
-  logoutBtn.hidden = !user;
-  if (!user) {
-    info.className = 'sync muted';
-    info.textContent = 'Nepřihlášeno – data jen v tomto zařízení';
-    return;
-  }
-  info.className = 'sync muted';
-  info.textContent = 'Načítám…';
-  const ref = doc(db, 'users', user.uid);
+(async () => {
+  status('muted', 'Načítám…');
   try {
     const snap = await getDoc(ref);
-    if (snap.exists()) apply(JSON.parse(snap.data().data));
-    else await setDoc(ref, { data: JSON.stringify(state), updated: Date.now() }); // první přihlášení: nahraj, co je v zařízení
-
+    if (snap.exists()) {
+      apply(JSON.parse(snap.data().data));
+    } else if (!fromUrl || state.debts.length || state.payments.length) {
+      await setDoc(ref, { data: JSON.stringify(state), updated: Date.now() }); // první spuštění: nahraj, co je v zařízení
+    }
     window.cloudSave = (s) => setDoc(ref, { data: JSON.stringify(s), updated: Date.now() })
-      .catch(() => { info.className = 'sync neg'; info.textContent = 'Chyba ukládání do cloudu'; });
-
-    // změny z jiného zařízení (telefon ↔ počítač) se projeví hned
-    unsub = onSnapshot(ref, (d) => {
+      .then(() => status('on', 'Uloženo online'))
+      .catch(() => status('neg', 'Neuloženo online – zkontroluj internet'));
+    // změny z druhého zařízení se projeví hned
+    onSnapshot(ref, (d) => {
       if (d.metadata.hasPendingWrites || !d.exists()) return;
       const s = d.data().data;
       if (s !== JSON.stringify(state)) apply(JSON.parse(s));
     });
-    info.className = 'sync on';
-    info.textContent = user.email;
+    status('on', 'Online');
   } catch (e) {
-    info.className = 'sync neg';
-    info.textContent = 'Cloud nedostupný – ukládám jen lokálně';
     console.error(e);
+    status('neg', 'Offline – ukládám jen v tomto zařízení');
   }
-});
+})();
 </script>
 </body>
 </html>
