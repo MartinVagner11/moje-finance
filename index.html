@@ -63,6 +63,35 @@
   .month-h:first-child { padding-top: 0; }
   .month-h + .row { border-top: none; }
   .row.paid { opacity: .55; }
+  /* levely a odznaky */
+  .level-card { margin-bottom: 16px; }
+  .level-top { display: flex; align-items: center; gap: 16px; }
+  .level-badge { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 24px; font-weight: 750; color: #000; background: linear-gradient(135deg, #ffe08a, var(--amber));
+    box-shadow: 0 0 24px rgba(245,185,66,.35); }
+  .level-main { flex: 1; min-width: 0; }
+  .level-name { font-size: 18px; font-weight: 650; }
+  .level-name small { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  .xpbar { height: 10px; background: #1d1d1d; border-radius: 99px; overflow: hidden; margin: 8px 0 4px; }
+  .xpbar > i { display: block; height: 100%; width: 0; border-radius: 99px;
+    background: linear-gradient(90deg, var(--green), #8ff0b5); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .bdg { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 5px 10px; border-radius: 99px;
+    border: 1px solid #57431a; color: var(--amber); background: #140f04; }
+  .bdg.locked { border-color: var(--line); color: #555; background: none; filter: grayscale(1); }
+  .xp-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 50;
+    background: var(--card2); border: 1px solid var(--green); color: var(--green); font-weight: 650;
+    padding: 10px 18px; border-radius: 99px; animation: xpup 2.2s ease forwards; pointer-events: none; }
+  @keyframes xpup { 0% { opacity: 0; transform: translate(-50%, 20px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); }
+    100% { opacity: 0; transform: translate(-50%, -16px); } }
+  #lvlDlg { text-align: center; }
+  #lvlDlg .big { font-size: 64px; line-height: 1; margin: 6px 0 10px; animation: pop .6s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform: scale(.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .confetti { position: fixed; top: -12px; width: 8px; height: 14px; z-index: 60; pointer-events: none;
+    animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(105vh) rotate(720deg); } }
+  @media (prefers-reduced-motion: reduce) { .confetti { display: none; } #lvlDlg .big, .xp-toast { animation: none; } }
+
   .warn { border: 1px solid var(--red); color: var(--red); background: #1a0607; border-radius: 12px;
     padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
   .row.paid .title { text-decoration: line-through; text-decoration-color: #555; }
@@ -133,6 +162,18 @@
       <div class="label">Naspořeno na platby <span class="edit">upravit</span></div>
       <div class="value num pos" id="sForPay">0 Kč</div>
     </div>
+  </section>
+
+  <section class="card level-card">
+    <div class="level-top">
+      <div class="level-badge" id="lvlNum">1</div>
+      <div class="level-main">
+        <div class="level-name" id="lvlName">Začátečník</div>
+        <div class="xpbar"><i id="xpFill"></i></div>
+        <div class="sub muted num" id="xpText"></div>
+      </div>
+    </div>
+    <div class="badges" id="badges"></div>
   </section>
 
   <div class="grid">
@@ -215,6 +256,15 @@
   </form>
 </dialog>
 
+<!-- Nový level -->
+<dialog id="lvlDlg">
+  <div class="muted">Nový level!</div>
+  <div class="big" id="lvlDlgIcon">🏆</div>
+  <h2 id="lvlDlgTitle"></h2>
+  <p class="muted" id="lvlDlgText"></p>
+  <div class="actions" style="justify-content:center"><button class="primary" data-close>Paráda!</button></div>
+</dialog>
+
 <datalist id="cats"></datalist>
 
 <script>
@@ -265,14 +315,17 @@ let canSave = true;
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { canSave = false; }
-  if (window.cloudSave) window.cloudSave(state); // synchronizace (Firebase), když je přihlášeno
+  if (window.cloudSave) window.cloudSave(state); // synchronizace online
+  const before = lastXp;
   render();
+  if (before !== null) celebrate(before, lastXp);
 }
 
 // ---------- render ----------
 function render() {
   $('#today').textContent = new Date().toLocaleDateString('cs-CZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const thisMonth = monthKey(todayIso());
+  lastXp = renderGame();
 
   // statistiky
   const debt = state.debts.reduce((s, d) => s + d.remaining, 0);
@@ -347,6 +400,88 @@ function render() {
   // nabídka kategorií (základní + vlastní)
   const allCats = [...new Set([...BASE_CATS, ...state.txs.map(catOf), ...state.payments.map(catOf)])];
   $('#cats').innerHTML = allCats.map((c) => `<option value="${esc(c)}">`).join('');
+}
+
+// ---------- hra: XP, levely, odznaky ----------
+// XP se počítá z dat, takže je stejné na telefonu i počítači:
+//   splacený dluh: 1 XP za každých 10 Kč, celý splacený dluh +500 XP
+//   naspořeno (obojí): 1 XP za každých 20 Kč
+//   zaplacená platba: +50 XP, včas (do splatnosti) dalších +25 XP
+const LEVELS = [
+  [0, 'Začátečník', '🌱'], [500, 'Šetřílek', '🐷'], [1500, 'Hlídač peněz', '🛡️'],
+  [3000, 'Pokladník', '💰'], [5000, 'Spořivec', '🏦'], [8000, 'Finanční ninja', '🥷'],
+  [12000, 'Mistr rozpočtu', '🧠'], [17000, 'Dluhobijec', '⚔️'], [23000, 'Investor', '📈'],
+  [30000, 'Finanční legenda', '👑'],
+];
+function gameStats(s) {
+  const paidTx = s.txs.filter((t) => t.pay);
+  const onTime = paidTx.filter((t) => t.date <= t.pay.due).length;
+  const repaid = s.debts.reduce((a, d) => a + Math.max(0, d.total - d.remaining), 0);
+  const cleared = s.debts.filter((d) => d.total > 0 && d.remaining === 0).length;
+  const saved = (s.savings || 0) + (s.forPayments || 0);
+  const xp = Math.floor(repaid / 10) + cleared * 500 + Math.floor(saved / 20) + paidTx.length * 50 + onTime * 25;
+  return { xp, paid: paidTx.length, onTime, repaid, cleared, saved, debtsLeft: s.debts.filter((d) => d.remaining > 0).length };
+}
+function levelOf(xp) {
+  let i = 0;
+  while (i + 1 < LEVELS.length && xp >= LEVELS[i + 1][0]) i++;
+  return i;
+}
+const BADGES = [
+  ['🧾', 'První zaplacená platba', (g) => g.paid >= 1],
+  ['⏰', '5 plateb včas', (g) => g.onTime >= 5],
+  ['📅', '20 plateb včas', (g) => g.onTime >= 20],
+  ['💸', 'Splaceno 5 000 Kč', (g) => g.repaid >= 5000],
+  ['🔨', 'První splacený dluh', (g) => g.cleared >= 1],
+  ['🐖', 'Naspořeno 10 000 Kč', (g) => g.saved >= 10000],
+  ['💎', 'Naspořeno 50 000 Kč', (g) => g.saved >= 50000],
+  ['🕊️', 'Bez dluhů', (g) => g.cleared >= 1 && g.debtsLeft === 0],
+];
+
+let lastXp = null;
+function renderGame() {
+  const g = gameStats(state);
+  const i = levelOf(g.xp);
+  const [from, name, icon] = LEVELS[i];
+  const next = LEVELS[i + 1];
+  $('#lvlNum').textContent = i + 1;
+  $('#lvlName').innerHTML = `${icon} ${esc(name)} <small>level ${i + 1}</small>`;
+  $('#xpFill').style.width = next ? `${((g.xp - from) / (next[0] - from)) * 100}%` : '100%';
+  $('#xpText').textContent = next
+    ? `${g.xp.toLocaleString('cs-CZ')} XP · do levelu ${i + 2} (${next[1]}) chybí ${(next[0] - g.xp).toLocaleString('cs-CZ')} XP`
+    : `${g.xp.toLocaleString('cs-CZ')} XP · maximální level!`;
+  $('#badges').innerHTML = BADGES.map(([e, t, ok]) =>
+    `<span class="bdg${ok(g) ? '' : ' locked'}" title="${ok(g) ? 'Získáno' : 'Zatím zamčeno'}">${e} ${t}</span>`).join('');
+  return g.xp;
+}
+
+function celebrate(before, after) {
+  if (after > before) {
+    const t = document.createElement('div');
+    t.className = 'xp-toast';
+    t.textContent = `+${(after - before).toLocaleString('cs-CZ')} XP`;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 2300);
+  }
+  const lb = levelOf(before), la = levelOf(after);
+  if (la > lb) {
+    const [, name, icon] = LEVELS[la];
+    $('#lvlDlgIcon').textContent = icon;
+    $('#lvlDlgTitle').textContent = `Level ${la + 1}: ${name}`;
+    $('#lvlDlgText').textContent = 'Skvělá práce! Tak dál – každá zaplacená platba a každá koruna navíc se počítá.';
+    $('#lvlDlg').showModal();
+    const colors = ['#2fd67b', '#f5b942', '#ffffff', '#8ff0b5', '#ff8a8a'];
+    for (let k = 0; k < 80; k++) {
+      const c = document.createElement('i');
+      c.className = 'confetti';
+      c.style.left = Math.random() * 100 + 'vw';
+      c.style.background = colors[k % colors.length];
+      c.style.animationDuration = 1.8 + Math.random() * 1.8 + 's';
+      c.style.animationDelay = Math.random() * 0.4 + 's';
+      document.body.appendChild(c);
+      setTimeout(() => c.remove(), 4500);
+    }
+  }
 }
 
 // ---------- akce ----------
