@@ -404,9 +404,13 @@ function render() {
 
 // ---------- hra: levely podle čistého jmění ----------
 // Čisté jmění = naspořeno + naspořeno na platby − zbývající dluhy.
-// Level 0 = v mínusu, poslední level = milion korun.
+// Levely 0–4 = v mínusu, poslední level = milion korun.
 const LEVELS = [
   [-Infinity, 'Bezdomovec', '🏚️'],
+  [-15000, 'Žebrák', '🥫'],
+  [-10000, 'Spí u kámoše na gauči', '🛋️'],
+  [-5000, 'Jede na instantních nudlích', '🍜'],
+  [-1000, 'Drobné v kapse', '🪙'],
   [0, 'Na nule', '🎒'],
   [10000, 'Brigádník', '🧹'],
   [25000, 'Zaměstnanec', '💼'],
@@ -453,10 +457,9 @@ function renderGame() {
   const i = levelOf(nw);
   const [from, name, icon] = LEVELS[i];
   const next = LEVELS[i + 1];
-  // v mínusu se pruh plní podle toho, kolik dluhů už je splaceno
-  const pct = !next ? 100
-    : i === 0 ? (g.debtTotal ? Math.max(0, 1 + nw / g.debtTotal) * 100 : 0)
-    : ((nw - from) / (next[0] - from)) * 100;
+  // nejnižší level nemá spodní hranici – pruh začíná u celkové výše dluhů
+  const start = i === 0 ? Math.min(nw, -g.debtTotal) : from;
+  const pct = !next ? 100 : next[0] === start ? 0 : ((nw - start) / (next[0] - start)) * 100;
   $('#lvlNum').textContent = i;
   $('#lvlName').innerHTML = `${icon} ${esc(name)} <small>level ${i}</small>`;
   $('#xpFill').style.width = Math.min(100, pct) + '%';
